@@ -1,0 +1,8 @@
+target/
+work/
+.env
+.local-credentials.properties
+.idea/
+*.iml
+.vscode/settings.json
+*.log
