@@ -12,6 +12,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
+import java.math.BigDecimal;
 import java.util.List;
 
 @Service
@@ -19,10 +20,12 @@ import java.util.List;
 public class TransactionService {
     private final FinanceTransactionRepository repository;
     private final CurrentUser current;
+    private final CurrencyService currencies;
 
-    public TransactionService(FinanceTransactionRepository repository, CurrentUser current) {
+    public TransactionService(FinanceTransactionRepository repository, CurrentUser current, CurrencyService currencies) {
         this.repository = repository;
         this.current = current;
+        this.currencies = currencies;
     }
 
     @Transactional(readOnly = true)
@@ -37,7 +40,7 @@ public class TransactionService {
         if (category != null) filters = filters.and((root, query, cb) -> cb.equal(root.get("category"), category));
         if (type != null) filters = filters.and((root, query, cb) -> cb.equal(root.get("type"), type));
         return repository.findAll(filters, Sort.by(Sort.Direction.DESC, "date", "id"))
-                .stream().map(TransactionService::view).toList();
+                .stream().map(this::view).toList();
     }
 
     public TransactionView create(TransactionInput input) {
@@ -45,12 +48,15 @@ public class TransactionService {
         FinanceTransaction item = new FinanceTransaction(input.type(), input.amount(), input.category(),
                 input.description().trim(), input.date());
         item.assignOwner(current.get());
+        setConversion(item, input);
         return view(repository.save(item));
     }
 
     public TransactionView update(Long id, TransactionInput input) {
         validateCategory(input);
         FinanceTransaction item = find(id);
+        if (item.getCurrency() == null || !item.getCurrency().equals(code(input))
+                || item.getAmount().compareTo(input.amount()) != 0) setConversion(item, input);
         item.update(input.type(), input.amount(), input.category(), input.description().trim(), input.date());
         return view(item);
     }
@@ -73,8 +79,21 @@ public class TransactionService {
         }
     }
 
-    public static TransactionView view(FinanceTransaction item) {
-        return new TransactionView(item.getId(), item.getType(), item.getAmount(), item.getCategory(),
-                item.getDescription(), item.getDate());
+    private String code(TransactionInput input) {
+        return input.currency() == null ? current.get().getBaseCurrency() : currencies.validate(input.currency());
+    }
+    private void setConversion(FinanceTransaction item, TransactionInput input) {
+        String code = code(input);
+        var quote = currencies.quote(code, current.get().getBaseCurrency(), input.amount());
+        item.setConversion(code, quote.to(), quote.rate(), quote.date(), quote.converted());
+    }
+    public BigDecimal value(FinanceTransaction item) {
+        return currencies.value(item.getAmount(), item.getCurrency(), item.getSnapshotCurrency(),
+                item.getConvertedAmount(), current.get().getBaseCurrency());
+    }
+    public TransactionView view(FinanceTransaction item) {
+        return new TransactionView(item.getId(), item.getType(), value(item), item.getCategory(),
+                item.getDescription(), item.getDate(), item.getAmount(), item.getCurrency(),
+                current.get().getBaseCurrency(), item.getSnapshotCurrency(), item.getExchangeRate(), item.getRateDate());
     }
 }

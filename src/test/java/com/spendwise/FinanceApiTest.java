@@ -14,6 +14,14 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.util.Map;
 import com.spendwise.model.AppUser;
 import com.spendwise.repository.UserRepository;
+import com.spendwise.repository.ManualRateRepository;
+import com.spendwise.service.CurrencyService;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import static org.mockito.Mockito.*;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.assertj.core.api.Assertions.assertThat;
 import org.springframework.security.test.context.support.WithMockUser;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -29,12 +37,77 @@ class FinanceApiTest {
     @Autowired FinanceTransactionRepository transactions;
     @Autowired BudgetRepository budgets;
     @Autowired UserRepository users;
+    @Autowired ManualRateRepository manualRates;
+    @MockitoSpyBean CurrencyService currencies;
 
     @BeforeEach
     void clearRecords() {
-        users.findByEmail("test@example.com").orElseGet(() -> users.save(new AppUser("Test", "test@example.com", "unused")));
+        manualRates.deleteAll();
+        AppUser user = users.findByEmail("test@example.com").orElseGet(() -> users.save(new AppUser("Test", "test@example.com", "unused")));
+        user.setBaseCurrency("INR");
+        users.save(user);
         budgets.deleteAll();
         transactions.deleteAll();
+    }
+
+    @Test
+    void mixedCurrenciesAndPreferencesKeepOriginalSnapshots() throws Exception {
+        doAnswer(call -> {
+            String from = call.getArgument(0), to = call.getArgument(1);
+            BigDecimal rate = from.equals(to) ? BigDecimal.ONE :
+                    from.equals("USD") && to.equals("INR") ? new BigDecimal("80") :
+                    from.equals("INR") && to.equals("USD") ? new BigDecimal("0.0125") : null;
+            if (rate == null) throw new IllegalStateException("Unexpected currency pair");
+            return new CurrencyService.Rate(rate, LocalDate.of(2026, 5, 1), "test");
+        }).when(currencies).rate(anyString(), anyString());
+        mvc.perform(get("/api/currencies/preference")).andExpect(jsonPath("$.currency").value("INR"));
+        String created = mvc.perform(post("/api/transactions").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"type":"INCOME","amount":10,"currency":"USD","description":"Salary","date":"2026-05-01"}
+                    """)).andExpect(status().isCreated()).andExpect(jsonPath("$.amount").value(800))
+                .andExpect(jsonPath("$.originalAmount").value(10)).andExpect(jsonPath("$.currency").value("USD"))
+                .andReturn().getResponse().getContentAsString();
+        long id = json.readTree(created).get("id").asLong();
+        mvc.perform(post("/api/transactions").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"type":"EXPENSE","amount":100,"currency":"INR","category":"FOOD","description":"Food","date":"2026-05-02"}
+                    """)).andExpect(status().isCreated());
+        mvc.perform(post("/api/budgets").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"category":"FOOD","month":"2026-05","amount":5,"currency":"USD"}
+                    """)).andExpect(status().isCreated()).andExpect(jsonPath("$.amount").value(400))
+                .andExpect(jsonPath("$.spent").value(100));
+        mvc.perform(get("/api/dashboard").param("month","2026-05")).andExpect(jsonPath("$.balance").value(700));
+        mvc.perform(put("/api/currencies/preference").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"currency\":\"USD\"}")).andExpect(status().isOk());
+        mvc.perform(get("/api/dashboard").param("month","2026-05"))
+                .andExpect(jsonPath("$.totalIncome").value(10)).andExpect(jsonPath("$.totalExpenses").value(1.25))
+                .andExpect(jsonPath("$.balance").value(8.75));
+        mvc.perform(get("/api/budgets").param("month","2026-05")).andExpect(jsonPath("$[0].remaining").value(3.75));
+        var stored = transactions.findById(id).orElseThrow();
+        assertThat(stored.getSnapshotCurrency()).isEqualTo("INR");
+        assertThat(stored.getExchangeRate()).isEqualByComparingTo("80");
+        assertThat(stored.getConvertedAmount()).isEqualByComparingTo("800");
+        mvc.perform(post("/api/currencies/quote").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"from\":\"INR\",\"to\":\"USD\",\"amount\":100}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.converted").value(1.25));
+        mvc.perform(put("/api/currencies/preference").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"currency\":\"INVALID\"}")).andExpect(status().isBadRequest());
+        users.findByEmail("test@example.com").ifPresent(user -> {
+            user.setBaseCurrency("INR"); users.save(user);
+        });
+    }
+
+    @Test
+    void manualRatesAreStoredForTheCurrentUser() throws Exception {
+        mvc.perform(put("/api/currencies/manual").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"from\":\"USD\",\"to\":\"INR\",\"rate\":83.25,\"date\":\"2025-01-01\"}"))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/currencies/manual")).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].rate").value(83.25));
+        mvc.perform(put("/api/currencies/manual").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"from\":\"USD\",\"to\":\"INR\",\"rate\":-1,\"date\":\"2025-01-01\"}"))
+                .andExpect(status().isBadRequest());
     }
 
     @Test

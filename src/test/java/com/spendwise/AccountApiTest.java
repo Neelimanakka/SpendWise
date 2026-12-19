@@ -29,11 +29,12 @@ class AccountApiTest {
     @Autowired ResetTokenRepository tokens;
     @Autowired FinanceTransactionRepository transactions;
     @Autowired BudgetRepository budgets;
+    @Autowired ManualRateRepository manualRates;
     @Autowired PasswordEncoder encoder;
     @MockitoBean JavaMailSender mail;
 
     @BeforeEach void clean() {
-        tokens.deleteAll(); budgets.deleteAll(); transactions.deleteAll(); users.deleteAll();
+        tokens.deleteAll(); manualRates.deleteAll(); budgets.deleteAll(); transactions.deleteAll(); users.deleteAll();
     }
     private void register(String email) throws Exception {
         mvc.perform(post("/api/account/register").with(csrf()).contentType("application/json")

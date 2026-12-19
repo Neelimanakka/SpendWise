@@ -5,14 +5,18 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#18263c">
     <title>SpendWise | Personal finance</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
     <link rel="stylesheet" href="/styles.css">
     <script src="/app.js" defer></script>
+    <script src="/currency.js" defer></script>
 </head>
 <body>
 <svg class="svg-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
     <symbol id="i-mark" viewBox="0 0 32 32"><path d="M5 22.5 12 16l5 4 10-12"/><path d="M20 8h7v7"/></symbol>
     <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></symbol>
     <symbol id="i-ledger" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h8M8 16h5"/></symbol>
+    <symbol id="i-currency" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 9h8M8 12h8m-6-6c6 0 6 7 0 7l5 5"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/></symbol>
     <symbol id="i-in" viewBox="0 0 24 24"><path d="M17 7 7 17M7 9v8h8"/></symbol>
     <symbol id="i-out" viewBox="0 0 24 24"><path d="M7 17 17 7M9 7h8v8"/></symbol>
     <symbol id="i-wallet" viewBox="0 0 24 24"><path d="M20 8V6a2 2 0 0 0-2-2H6a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h13a2 2 0 0 0 2-2v-3"/><path d="M3 7a2 2 0 0 0 2 2h15a1 1 0 0 1 1 1v5h-5a3 3 0 0 1 0-6"/><path d="M16 12h.01"/></symbol>
@@ -43,6 +47,8 @@
             <button data-view="expenses" class="nav-item"><svg class="icon"><use href="#i-out"/></svg><span>Expenses</span></button>
             <button data-view="budgets" class="nav-item"><svg class="icon"><use href="#i-budget"/></svg><span>Budgets</span></button>
             <button data-view="reports" class="nav-item"><svg class="icon"><use href="#i-report"/></svg><span>Reports</span></button>
+            <button data-view="converter" class="nav-item"><svg class="icon"><use href="#i-currency"/></svg><span>Currency Converter</span></button>
+            <button data-view="settings" class="nav-item"><svg class="icon"><use href="#i-settings"/></svg><span>Settings</span></button>
         </nav>
         <div class="sidebar-note">
             <div class="note-icon"><svg class="icon"><use href="#i-info"/></svg></div>
@@ -60,7 +66,7 @@
                 <div class="top-date"><svg class="icon"><use href="#i-calendar"/></svg><span id="today"></span></div>
                 <details class="profile-menu">
                     <summary><span class="avatar" id="avatar">SW</span><span id="user-name">Account</span> ▾</summary>
-                    <div class="profile-dropdown"><button data-view="profile">My profile</button><button id="logout">Sign out</button></div>
+                    <div class="profile-dropdown"><button data-view="profile">My profile</button><button data-view="settings">Settings</button><button id="logout">Sign out</button></div>
                 </details>
             </div>
         </header>
@@ -73,9 +79,11 @@
                 </div>
             </section>
             <div id="page" aria-live="polite"><div class="loading"><span class="spinner"></span> Loading your workspace…</div></div>
+            <p class="rate-credit">Exchange rates by <a href="https://www.exchangerate-api.com" target="_blank" rel="noopener noreferrer">Exchange Rate API</a></p>
         </div>
     </main>
 </div>
+<datalist id="currency-options"></datalist>
 <dialog id="editor">
     <form id="edit-form">
         <div class="dialog-heading"><div><p class="eyebrow" id="dialog-kicker">LEDGER</p><h2 id="dialog-title">Add transaction</h2></div>

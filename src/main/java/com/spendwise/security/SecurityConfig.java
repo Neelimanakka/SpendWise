@@ -39,7 +39,7 @@ public class SecurityConfig {
         http.userDetailsService(users)
             .csrf(config -> config.csrfTokenRepository(csrf).csrfTokenRequestHandler(handler))
             .authorizeHttpRequests(auth -> auth
-                .requestMatchers("/", "/index.html", "/auth.js", "/auth.css", "/styles.css", "/api/csrf",
+                .requestMatchers("/", "/index.html", "/auth.js", "/auth.css", "/styles.css", "/favicon.svg", "/api/csrf",
                         "/api/account/register", "/api/account/forgot", "/api/account/reset").permitAll()
                 .anyRequest().authenticated())
             .formLogin(form -> form.loginProcessingUrl("/api/login")

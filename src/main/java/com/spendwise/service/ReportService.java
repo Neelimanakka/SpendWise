@@ -18,10 +18,12 @@ import java.util.Map;
 public class ReportService {
     private final FinanceTransactionRepository repository;
     private final CurrentUser current;
+    private final TransactionService transactions;
 
-    public ReportService(FinanceTransactionRepository repository, CurrentUser current) {
+    public ReportService(FinanceTransactionRepository repository, CurrentUser current, TransactionService transactions) {
         this.repository = repository;
         this.current = current;
+        this.transactions = transactions;
     }
 
     public Report report(YearMonth month) {
@@ -29,8 +31,12 @@ public class ReportService {
     }
 
     public Dashboard dashboard(YearMonth month) {
-        BigDecimal income = zeroIfNull(repository.sumByType(current.id(), TransactionType.INCOME));
-        BigDecimal expenses = zeroIfNull(repository.sumByType(current.id(), TransactionType.EXPENSE));
+        BigDecimal income = BigDecimal.ZERO;
+        BigDecimal expenses = BigDecimal.ZERO;
+        for (FinanceTransaction item : repository.findAllByOwnerId(current.id())) {
+            if (item.getType() == TransactionType.INCOME) income = income.add(transactions.value(item));
+            else expenses = expenses.add(transactions.value(item));
+        }
         List<MonthPoint> trend = java.util.stream.IntStream.rangeClosed(0, 5)
                 .mapToObj(offset -> month.minusMonths(5L - offset))
                 .map(this::report)
@@ -39,23 +45,23 @@ public class ReportService {
         MonthPoint selected = trend.getLast();
         return new Dashboard(month.toString(), income, expenses, income.subtract(expenses),
                 selected.income().subtract(selected.expenses()),
-                repository.findTop5ByOwnerIdOrderByDateDescIdDesc(current.id()).stream().map(TransactionService::view).toList(), trend);
+                repository.findTop5ByOwnerIdOrderByDateDescIdDesc(current.id()).stream().map(transactions::view).toList(), trend);
     }
 
     public List<FinanceTransaction> transactionsFor(YearMonth month) {
         return repository.findByOwnerIdAndDateBetweenOrderByDateDescIdDesc(current.id(), month.atDay(1), month.atEndOfMonth());
     }
 
-    private Report summarize(YearMonth month, List<FinanceTransaction> transactions) {
+    private Report summarize(YearMonth month, List<FinanceTransaction> items) {
         BigDecimal income = BigDecimal.ZERO;
         BigDecimal expenses = BigDecimal.ZERO;
         Map<Category, BigDecimal> categories = new EnumMap<>(Category.class);
-        for (FinanceTransaction item : transactions) {
+        for (FinanceTransaction item : items) {
             if (item.getType() == TransactionType.INCOME) {
-                income = income.add(item.getAmount());
+                income = income.add(transactions.value(item));
             } else {
-                expenses = expenses.add(item.getAmount());
-                categories.merge(item.getCategory(), item.getAmount(), BigDecimal::add);
+                expenses = expenses.add(transactions.value(item));
+                categories.merge(item.getCategory(), transactions.value(item), BigDecimal::add);
             }
         }
         List<CategoryTotal> totals = categories.entrySet().stream()

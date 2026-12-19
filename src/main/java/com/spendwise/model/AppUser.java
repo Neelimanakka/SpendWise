@@ -18,6 +18,8 @@ public class AppUser {
     private Instant createdAt = Instant.now();
     @Column(name = "session_version", nullable = false)
     private long sessionVersion;
+    @Column(name = "base_currency", length = 3, columnDefinition = "varchar(3) default 'INR'")
+    private String baseCurrency = "INR";
 
     protected AppUser() {}
     public AppUser(String name, String email, String passwordHash) {
@@ -31,6 +33,8 @@ public class AppUser {
     public String getPasswordHash() { return passwordHash; }
     public Instant getCreatedAt() { return createdAt; }
     public long getSessionVersion() { return sessionVersion; }
+    public String getBaseCurrency() { return baseCurrency == null ? "INR" : baseCurrency; }
+    public void setBaseCurrency(String currency) { baseCurrency = currency; }
     public void rename(String name) { this.name = name; }
     public void changeEmail(String email) { this.email = email; sessionVersion++; }
     public void changePassword(String hash) { passwordHash = hash; sessionVersion++; }

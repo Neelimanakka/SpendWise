@@ -7,6 +7,26 @@ import java.time.LocalDate;
 @Entity
 @Table(name = "transactions")
 public class FinanceTransaction {
+    @Column(name = "original_currency", length = 3)
+    private String currency;
+    @Column(name = "snapshot_currency", length = 3)
+    private String snapshotCurrency;
+    @Column(name = "exchange_rate", precision = 30, scale = 16)
+    private BigDecimal exchangeRate;
+    @Column(name = "rate_date")
+    private LocalDate rateDate;
+    @Column(name = "converted_amount", precision = 30, scale = 12)
+    private BigDecimal convertedAmount;
+
+    public void setConversion(String currency, String base, BigDecimal rate, LocalDate date, BigDecimal converted) {
+        this.currency = currency; this.snapshotCurrency = base; this.exchangeRate = rate;
+        this.rateDate = date; this.convertedAmount = converted;
+    }
+    public String getCurrency() { return currency; }
+    public String getSnapshotCurrency() { return snapshotCurrency; }
+    public BigDecimal getExchangeRate() { return exchangeRate; }
+    public LocalDate getRateDate() { return rateDate; }
+    public BigDecimal getConvertedAmount() { return convertedAmount; }
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id")
     private AppUser owner;
@@ -20,7 +40,7 @@ public class FinanceTransaction {
     @Column(nullable = false, length = 10)
     private TransactionType type;
 
-    @Column(nullable = false, precision = 12, scale = 2)
+    @Column(nullable = false, precision = 24, scale = 8)
     private BigDecimal amount;
 
     @Enumerated(EnumType.STRING)

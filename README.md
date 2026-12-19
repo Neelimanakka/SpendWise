@@ -10,6 +10,7 @@ SpendWise is a Java 21 and Spring Boot personal finance application. The browser
 - User-specific transactions, budgets, dashboard totals and reports
 - Income and expense editing, date and category filters, budget warnings and charts
 - Responsive interface with a profile menu and password visibility controls
+- Per-account currency preferences, currency conversion, saved transaction rates and a converter
 
 ## Install
 
@@ -52,7 +53,25 @@ Open http://localhost:8080. Stop with Ctrl+C. The local profile creates the demo
     Remove-Item Env:SPRING_PROFILES_ACTIVE
     $pw.Dispose()
 
-The default JDBC address is jdbc:mysql://localhost:3306/spendwise_db?serverTimezone=UTC. Set SPENDWISE_DB_URL to override it. Set SPENDWISE_CURRENCY to an ISO code such as INR for display formatting. No currency conversion is performed.
+The default JDBC address is jdbc:mysql://localhost:3306/spendwise_db?serverTimezone=UTC. Set SPENDWISE_DB_URL to override it.
+
+## Multi-currency setup and use
+
+New accounts start with INR. Open Settings or My Profile to change the base currency. Choose a currency when adding or editing income, expenses or budgets. The preview shows the rate, date and converted amount. Currency Converter supports swapping the source and target.
+
+The server uses the [ExchangeRate-API open endpoint](https://www.exchangerate-api.com/docs/free). It requires no API key and updates approximately daily. Rates are cached in memory until the provider's next update. The server needs outbound HTTPS access. Attribution appears in the interface. If the service is unavailable, save a dated, directional manual rate in Settings. A manual rate is used as a fallback only. Save the reverse pair separately if needed.
+
+Each entry retains its original amount and currency plus the rate, date and base-currency amount recorded at save time. Editing the amount or currency refreshes that snapshot. Changing a description or date preserves it. When the preferred base differs from the saved snapshot and original currency, the app converts the original amount using the currently available rate. This changes the displayed totals only. If a required rate is unavailable, the app reports an error instead of guessing.
+
+### Existing records
+
+Back up MySQL and stop the application. For an existing database, run [the currency schema migration](database/upgrade-currencies.sql) in MySQL Workbench before starting the updated application. It adds currency columns and the manual-rate table, and widens the original DECIMAL(12,2) amounts. Review the printed column definitions if your schema differs. MySQL DDL commits automatically, so keep the backup.
+
+Old records do not contain reliable currency information, so they are never assumed to be INR. Use [the legacy currency script](database/assign-legacy-currencies.sql) in MySQL Workbench to assign the verified original currency to each record. Set the record ID and currency in the script and repeat as needed. This records an identity conversion in the original currency and leaves the unknown rate date empty. Do not assign currencies without verifying them. Records also need the ownership migration described above if they have no owner.
+
+### Cloud deployment
+
+Set database credentials through your platform's secret settings. Set SPENDWISE_BIND_ADDRESS to 0.0.0.0 and PORT to the platform's port when required. Use HTTPS, SPENDWISE_SECURE_COOKIE=true and the trusted public URL. Do not activate the local profile. Allow outbound HTTPS to open.er-api.com. The rate cache is per application instance. For production, use reviewed schema migrations and a database account with appropriate privileges.
 
 ## Password reset email
 
@@ -74,7 +93,7 @@ Set these before starting the app. Use HTTPS and SPENDWISE_SECURE_COOKIE=true wh
     .\mvnw.cmd -B -ntp test
     .\mvnw.cmd -B -ntp package
 
-Automated tests use H2 in memory and a mocked mail sender. They cover registration, invalid login, logout, password changes and reset reuse, CSRF, profile updates, ownership isolation, transactions, budgets and reports. A live MySQL and SMTP server must be verified in your environment.
+Automated tests use H2 in memory and a mocked mail sender. They cover registration, invalid login, logout, password changes and reset reuse, CSRF, profile updates, ownership isolation, transactions, budgets, reports, mixed currencies, saved snapshots and preferences. Currency tests use deterministic rates. A live MySQL and SMTP server must be verified in your environment.
 
 For a manual check, sign in with the local demo, add income and an expense, set a budget, then inspect Reports. Register another account and confirm its ledger is empty. Sign out and try opening /dashboard.html. Test password reset after configuring SMTP.
 

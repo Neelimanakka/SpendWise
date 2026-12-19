@@ -16,6 +16,7 @@ public interface FinanceTransactionRepository extends JpaRepository<FinanceTrans
     List<FinanceTransaction> findByOwnerIdAndDateBetweenOrderByDateDescIdDesc(Long ownerId, LocalDate start, LocalDate end);
     List<FinanceTransaction> findTop5ByOwnerIdOrderByDateDescIdDesc(Long ownerId);
     Optional<FinanceTransaction> findByIdAndOwnerId(Long id, Long ownerId);
+    List<FinanceTransaction> findAllByOwnerId(Long ownerId);
 
     @Query("select sum(t.amount) from FinanceTransaction t where t.owner.id = :ownerId and t.type = :type")
     BigDecimal sumByType(@Param("ownerId") Long ownerId, @Param("type") TransactionType type);

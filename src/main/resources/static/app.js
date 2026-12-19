@@ -8,6 +8,8 @@ const views = {
     overview: ["Dashboard", "Your financial picture, at a glance.", "FINANCE WORKSPACE"],
     transactions: ["Transactions", "Review income and expenses in one ledger.", "TRANSACTION LEDGER"],
     profile: ["My profile", "Manage your account details and password.", "ACCOUNT SETTINGS"],
+    settings: ["Settings", "Manage your currency preferences and manual rates.", "ACCOUNT SETTINGS"],
+    converter: ["Currency Converter", "Convert amounts using the latest available exchange rates.", "FINANCE TOOLS"],
     income: ["Income", "Track incoming money and review your income history.", "TRANSACTION LEDGER"],
     expenses: ["Expenses", "Track spending and keep your categories organized.", "TRANSACTION LEDGER"],
     budgets: ["Budgets", "Plan monthly spending and monitor your limits.", "MONTHLY PLANNING"],
@@ -157,7 +159,11 @@ function transactionTable(items, title, subtitle = "", link = false, showType = 
         const income = item.type === "INCOME";
         const tone = income ? "green" : "coral";
         return "<tr><td><div class=\"transaction-name\"><span class=\"category-icon tone-" + tone + '">' +
-            icon(income ? "in" : "out") + "</span><span>" + escapeText(item.description) + "</span></div></td>" +
+            icon(income ? "in" : "out") + "</span><span>" + escapeText(item.description) +
+              '<small class="original-value">' + escapeText(item.currency + " " + item.originalAmount) + "</small>" +
+              (item.currency !== item.snapshotCurrency && item.rateDate ? '<small class="original-value">' +
+                  escapeText("Recorded rate: 1 " + item.currency + " = " + item.exchangeRate + " " + item.snapshotCurrency + " · " + item.rateDate) +
+                  "</small>" : "") + "</span></div></td>" +
             (showType ? "<td>" + (income ? "Income" : "Expense") + "</td>" : "") +
             "<td>" + escapeText(income ? (showType ? "—" : "Income") : label(item.category)) + "</td><td>" + escapeText(dateLabel(item.date)) +
             '</td><td class="amount ' + (income ? "positive" : "negative") + '">' + (income ? "+" : "−") +
@@ -203,7 +209,8 @@ function budgetCards(budgets) {
         const status = budget.status.toLowerCase().replace("_", "-");
         return '<article class="panel budget-card"><div class="panel-heading"><div><p class="eyebrow">CATEGORY</p><h2>' +
             label(budget.category) + '</h2></div>' + rowActions(budget.id, "budget") + "</div>" +
-            '<p class="budget-amount">' + escapeText(money(budget.amount)) + '</p><span class="badge ' + status + '">' +
+              '<p class="budget-amount">' + escapeText(money(budget.amount)) + '</p><small class="original-value">' +
+              escapeText(budget.currency + " " + budget.originalAmount) + '</small><span class="badge ' + status + '">' +
             statusLabels[budget.status] + '</span><div class="progress ' + status + '" role="progressbar" aria-label="Budget used" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' +
             Math.min(budget.percent, 100) + '"><i style="width:' + Math.min(budget.percent, 100) + '%"></i></div>' +
             '<div class="budget-details"><div><span>Spent</span><strong>' + escapeText(money(budget.spent)) +
@@ -228,12 +235,12 @@ function updateHeading() {
     $("#page-subtitle").textContent = subtitle;
     $("#eyebrow").textContent = eyebrow;
     $("#crumb").textContent = title;
-    $("#month-control").hidden = ["income", "expenses", "transactions", "profile"].includes(state.view);
+    $("#month-control").hidden = ["income", "expenses", "transactions", "profile", "settings", "converter"].includes(state.view);
     $("#month").value = state.month;
-    $("#primary-action").hidden = ["reports", "profile"].includes(state.view);
+    $("#primary-action").hidden = ["reports", "profile", "settings", "converter"].includes(state.view);
     $("#action-label").textContent = ({
         overview: "Add transaction", transactions: "Add transaction", income: "Add income", expenses: "Add expense",
-        budgets: "Set budget", reports: "", profile: ""
+        budgets: "Set budget", reports: "", profile: "", settings: "", converter: ""
     })[state.view];
     document.querySelectorAll(".nav-item").forEach((button) => {
         button.classList.toggle("active", button.dataset.view === state.view);
@@ -249,7 +256,13 @@ async function render() {
     try {
         let html;
         const month = encodeURIComponent(state.month);
-        if (state.view === "profile") {
+        if (state.view === "settings" || state.view === "converter") {
+            html = state.view === "settings" ? await currencySettings() : converterPanel();
+            if (version !== state.version) return;
+            page.innerHTML = html;
+            bindCurrencyPage();
+            return;
+        } else if (state.view === "profile") {
             const profile = await api("/profile");
             if (version !== state.version) return;
             html = '<div class="report-stack"><section class="panel"><h2>Account details</h2>' +
@@ -261,10 +274,11 @@ async function render() {
                 '<div class="field"><label for="current-password">Current password</label><input id="current-password" name="currentPassword" type="password" autocomplete="current-password" required></div>' +
                 '<div class="field"><label for="new-password">New password</label><input id="new-password" name="password" type="password" autocomplete="new-password" required></div>' +
                 '<div class="field"><label for="confirm-password">Confirm password</label><input id="confirm-password" name="confirm" type="password" autocomplete="new-password" required></div>' +
-                '<button class="primary-button">Change password</button></form></section></div>';
+                '<button class="primary-button">Change password</button></form></section>' + await currencySettings() + '</div>';
             page.innerHTML = html;
             $("#profile-name").value = profile.name;
             $("#profile-email").value = profile.email;
+            bindCurrencyPage();
             return;
         } else if (state.view === "overview") {
             const [dashboard, report] = await Promise.all([api("/dashboard?month=" + month), api("/reports?month=" + month)]);
@@ -331,9 +345,9 @@ function openEditor(kind, item = null) {
         $("#form-fields").innerHTML =
             field("category", "Category", '<select id="edit-category" name="category" required>' + categoryOptions(item?.category) + "</select>") +
             field("month", "Month", '<input id="edit-month" name="month" type="month" required>') +
-            field("amount", "Budget amount", '<input id="edit-amount" name="amount" type="number" min="0.01" max="9999999999.99" step="0.01" required>');
+            field("amount", "Budget amount", '<input id="edit-amount" name="amount" type="number" min="0.0001" step="any" required>');
         form.elements.month.value = item?.month || state.month;
-        form.elements.amount.value = item?.amount || "";
+        form.elements.amount.value = item?.originalAmount || "";
     } else {
         $("#dialog-kicker").textContent = "TRANSACTION LEDGER";
         $("#dialog-title").textContent = item ? "Edit transaction" : "Add transaction";
@@ -341,15 +355,19 @@ function openEditor(kind, item = null) {
             field("type", "Type", '<select id="edit-type" name="type"><option value="INCOME">Income</option><option value="EXPENSE">Expense</option></select>') +
             '<div id="category-field">' + field("category", "Category", '<select id="edit-category" name="category">' + categoryOptions(item?.category) + "</select>") + "</div>" +
             field("description", "Description", '<input id="edit-description" name="description" maxlength="250" placeholder="e.g. Monthly salary" required>') +
-            field("amount", "Amount", '<input id="edit-amount" name="amount" type="number" min="0.01" max="9999999999.99" step="0.01" required>') +
+            field("amount", "Amount", '<input id="edit-amount" name="amount" type="number" min="0.0001" step="any" required>') +
             field("date", "Transaction date", '<input id="edit-date" name="date" type="date" required>');
         form.elements.type.value = item?.type || (state.view === "expenses" ? "EXPENSE" : "INCOME");
         form.elements.description.value = item?.description || "";
-        form.elements.amount.value = item?.amount || "";
+        form.elements.amount.value = item?.originalAmount || "";
         form.elements.date.value = item?.date || (state.month === localMonth() ? localDate() : state.month + "-01");
         updateCategoryField();
         form.elements.type.addEventListener("change", updateCategoryField);
     }
+    $("#edit-amount").closest(".field").insertAdjacentHTML("afterend",
+        currencyField("edit-currency", "Currency", item?.currency || state.currency, "currency") +
+        '<p id="conversion-preview" class="conversion-preview" role="status"></p>');
+    bindConversionPreview();
     editor.showModal();
 }
 function updateCategoryField() {
@@ -387,9 +405,9 @@ $("#edit-form").addEventListener("submit", async (event) => {
     const data = new FormData(form);
     const { kind, id } = state.editing;
     const payload = kind === "budget"
-        ? { category: data.get("category"), month: data.get("month"), amount: Number(data.get("amount")) }
+        ? { category: data.get("category"), month: data.get("month"), amount: data.get("amount"), currency: data.get("currency") }
         : { type: data.get("type"), category: data.get("category") || null, description: data.get("description"),
-            amount: Number(data.get("amount")), date: data.get("date") };
+            amount: data.get("amount"), currency: data.get("currency"), date: data.get("date") };
     const button = $("#save-button");
     button.disabled = true;
     button.textContent = "Saving…";
@@ -510,6 +528,7 @@ async function initialize() {
         const meta = await api("/meta");
         state.currency = meta.currency;
         state.categories = meta.categories;
+        await loadCurrencyOptions();
         await render();
     } catch (error) {
         page.innerHTML = '<div class="panel error-box"><p>Could not connect to SpendWise.</p><span>' +
@@ -517,4 +536,3 @@ async function initialize() {
     }
 }
 $("#today").textContent = new Date().toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", year: "numeric" });
-initialize();

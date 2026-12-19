@@ -5,28 +5,27 @@ import com.spendwise.dto.FinanceDtos.Report;
 import com.spendwise.model.Category;
 import com.spendwise.service.Months;
 import com.spendwise.service.ReportService;
-import org.springframework.beans.factory.annotation.Value;
+import com.spendwise.security.CurrentUser;
 import org.springframework.web.bind.annotation.*;
 import java.util.Arrays;
-import java.util.Currency;
 import java.util.List;
 
 @RestController
 @RequestMapping("/api")
 public class OverviewController {
     private final ReportService reports;
-    private final String currency;
+    private final CurrentUser current;
 
     public record Metadata(String currency, List<Category> categories) {}
 
-    public OverviewController(ReportService reports, @Value("${spendwise.currency}") String currency) {
+    public OverviewController(ReportService reports, CurrentUser current) {
         this.reports = reports;
-        this.currency = Currency.getInstance(currency).getCurrencyCode();
+        this.current = current;
     }
 
     @GetMapping("/meta")
     public Metadata metadata() {
-        return new Metadata(currency, Arrays.asList(Category.values()));
+        return new Metadata(current.get().getBaseCurrency(), Arrays.asList(Category.values()));
     }
 
     @GetMapping("/dashboard")
